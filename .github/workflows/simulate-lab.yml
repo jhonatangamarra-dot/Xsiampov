@@ -22,6 +22,9 @@ on:
       minutos_atras:
         description: "ataque-hoy: hace cuántos minutos empieza"
         default: "90"
+      gzip_fuentes:
+        description: "Fuentes cuyo collector se creó con Compression gzip (ej: auth)"
+        default: ""
 
 jobs:
   enviar:
@@ -50,6 +53,7 @@ jobs:
           HORAS: ${{ inputs.horas }}
           DIAS: ${{ inputs.dias_atras }}
           MINUTOS: ${{ inputs.minutos_atras }}
+          GZIP_FUENTES: ${{ inputs.gzip_fuentes }}
         run: |
           # La URL de ingesta del HTTP collector ("Copy API URL") puede ser distinta de la API pública.
           if [ -n "$XSIAM_COLLECTOR_URL" ]; then export XSIAM_URL="$XSIAM_COLLECTOR_URL"
@@ -60,6 +64,9 @@ jobs:
             v="XSIAM_KEY_${s^^}"; [ -n "${!v}" ] && FUENTES="$FUENTES $s"
           done
           echo "Fuentes con key:$FUENTES"
+          # config.json solo con la compresión por fuente; URL y keys siguen llegando por entorno
+          python -c "import json,os; g=os.environ.get('GZIP_FUENTES','').replace(',',' ').split(); json.dump({'collectors':{s:{'compress':s in g} for s in ('waf','fw','edr','auth')}}, open('config.json','w'))"
+          [ -n "$GZIP_FUENTES" ] && echo "Con gzip: $GZIP_FUENTES"
           [ -z "$FUENTES" ] && { echo "No hay ninguna XSIAM_KEY_* cargada"; exit 1; }
           case "$ACCION" in
             check)            python run_lab.py check ;;
