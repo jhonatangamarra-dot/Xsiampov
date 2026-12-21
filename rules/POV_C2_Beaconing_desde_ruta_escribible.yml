@@ -5,7 +5,7 @@ name: POV - C2 Beaconing desde proceso en ruta escribible
 alert_name: POV - Beaconing C2 de $proc en $host hacia $rip
 description: "[git-managed] Proceso ejecutado desde ProgramData/AppData/Temp/Public con 10+ conexiones al mismo destino publico en la ventana. Fuente: EDR Andina."
 alert_description: El proceso $proc ($proc_path) en $host (usuario $usr) hizo $conexiones conexiones a $rip:$rport ($dominios) entre $primera y $ultima.
-alert_category: COMMAND_AND_CONTROL
+alert_category: User Defined
 alert_domain: DOMAIN_SECURITY
 severity: SEV_040_HIGH
 action: ALERTS
@@ -35,7 +35,7 @@ drilldown_query_timeframe: ALERT
 investigation_query_link: |-
   dataset = andina_edr_raw
   | filter json_extract_scalar(sensor, "$.hostname") = $host and json_extract_scalar(network, "$.remote_ip") = $rip
-user_defined_category: null
+user_defined_category: Command and Control
 user_defined_severity: null
 lookup_mapping: null
 xql_query: |-

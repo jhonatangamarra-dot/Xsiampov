@@ -103,7 +103,7 @@ def call(path: str, body: dict) -> dict:
         detail = e.read().decode("utf-8", "replace")[:800]
         hint = {401: "API key o key ID incorrectos", 402: "licencia",
                 403: "la key no tiene el permiso RBAC de correlation rules"}.get(e.code, "")
-        sys.exit(f"[ERROR] HTTP {e.code} en {path} {hint}\n{detail}")
+        raise RuntimeError(f"HTTP {e.code} en {path} {hint}\n{detail}") from None
 
 
 def existing_id(name: str) -> int | None:
@@ -125,18 +125,28 @@ def main() -> int:
         rules = [r for r in rules if fnmatch.fnmatch(r["name"], a.only)]
     print(f"{len(rules)} regla(s) válidas en {a.rules}/")
 
+    fallas = 0
     for r in rules:
         f = r.pop("_file")
         if a.dry_run:
             print(f"--- {f}\n{json.dumps({'request_data': [r]}, indent=2, ensure_ascii=False)}")
             continue
-        rid = existing_id(r["name"])
-        if rid:
-            r["rule_id"] = rid
-        res = call("/public_api/v1/correlations/insert", {"request_data": [r]})
+        try:
+            rid = existing_id(r["name"])
+            if rid:
+                r["rule_id"] = rid
+            res = call("/public_api/v1/correlations/insert", {"request_data": [r]})
+            reply = res.get("reply", res)
+            if isinstance(reply, dict) and reply.get("errors"):
+                raise RuntimeError(json.dumps(reply["errors"], ensure_ascii=False))
+        except RuntimeError as exc:
+            fallas += 1
+            print(f"[ERROR] {r['name']} ({f}): {exc}")
+            continue
         verbo = "actualizada" if rid else "creada"
-        print(f"[OK] {r['name']} {verbo}  ({f})  respuesta={json.dumps(res.get('reply', res))[:300]}")
-    return 0
+        print(f"[OK] {r['name']} {verbo}  ({f})  respuesta={json.dumps(reply)[:300]}")
+    print(f"Resultado: {len(rules) - fallas} OK, {fallas} con error")
+    return 1 if fallas else 0
 
 
 if __name__ == "__main__":
