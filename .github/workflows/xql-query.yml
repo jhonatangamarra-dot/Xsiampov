@@ -1,0 +1,35 @@
+name: Consulta XQL
+
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "Consulta XQL (vacío si usas rule)"
+        default: ""
+      rule:
+        description: "Ruta de una regla en rules/ para correr su xql_query"
+        default: ""
+      hours:
+        description: "Ventana en horas"
+        default: "24"
+
+jobs:
+  xql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyyaml
+      - name: Ejecutar XQL
+        env:
+          XSIAM_API_URL: ${{ secrets.XSIAM_API_URL }}
+          XSIAM_API_KEY: ${{ secrets.XSIAM_API_KEY }}
+          XSIAM_API_KEY_ID: ${{ secrets.XSIAM_API_KEY_ID }}
+          XSIAM_API_KEY_TYPE: ${{ vars.XSIAM_API_KEY_TYPE || 'standard' }}
+          Q: ${{ inputs.query }}
+          RULE: ${{ inputs.rule }}
+          HOURS: ${{ inputs.hours }}
+        run: |
+          if [ -n "$RULE" ]; then python scripts/xql_query.py --rule "$RULE" --hours "$HOURS"
+          else python scripts/xql_query.py "$Q" --hours "$HOURS"; fi
