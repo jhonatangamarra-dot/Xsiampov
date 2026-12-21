@@ -58,8 +58,8 @@ jobs:
           echo "Fuentes con key:$FUENTES"
           [ -z "$FUENTES" ] && { echo "No hay ninguna XSIAM_KEY_* cargada"; exit 1; }
           case "$ACCION" in
-            check)            python run_lab.py --sources $FUENTES check ;;
-            baseline)         python run_lab.py --sources $FUENTES baseline --hours "$HORAS" --eps-scale 0.4 ;;
+            check)            python run_lab.py check ;;
+            baseline)         python run_lab.py baseline --hours "$HORAS" --eps-scale 0.4 ;;
             ataque-hoy)       python pov_inject.py --minutes-ago "$MINUTOS" ;;
             ataque-historico) python pov_inject.py --days-ago "$DIAS" --run-id pov-hist ;;
           esac
