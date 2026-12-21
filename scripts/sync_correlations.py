@@ -106,11 +106,29 @@ def call(path: str, body: dict) -> dict:
         raise RuntimeError(f"HTTP {e.code} en {path} {hint}\n{detail}") from None
 
 
-def existing_id(name: str) -> int | None:
-    res = call("/public_api/v1/correlations/get", {"request_data": {
-        "filters": [{"field": "name", "operator": "EQ", "value": name}]}})
-    objs = (res.get("reply") or {}).get("objects") or []
-    return objs[0].get("rule_id") if objs else None
+def list_rules() -> list[dict]:
+    """Todas las reglas custom del tenant. Busca la lista dentro de la respuesta sin
+    depender del nombre exacto de la llave."""
+    res = call("/public_api/v1/correlations/get",
+               {"request_data": {"filters": [], "search_from": 0, "search_to": 500}})
+    reply = res.get("reply", res)
+    if isinstance(reply, list):
+        return reply
+    for v in (reply or {}).values():
+        if isinstance(v, list) and (not v or isinstance(v[0], dict)):
+            return v
+    print(f"[aviso] respuesta de correlations/get sin lista: {json.dumps(reply)[:300]}")
+    return []
+
+
+def ids_by_name(rules: list[dict], name: str) -> list[int]:
+    return sorted(int(r.get("rule_id") or r.get("id")) for r in rules
+                  if r.get("name") == name and (r.get("rule_id") or r.get("id")))
+
+
+def delete_rule(rid: int) -> None:
+    call("/public_api/v1/correlations/delete", {"request_data": {
+        "filters": [{"field": "rule_id", "operator": "EQ", "value": rid}]}})
 
 
 def main() -> int:
@@ -126,24 +144,32 @@ def main() -> int:
     print(f"{len(rules)} regla(s) válidas en {a.rules}/")
 
     fallas = 0
+    actuales = [] if a.dry_run else list_rules()
+    if not a.dry_run:
+        print(f"{len(actuales)} regla(s) custom en el tenant")
     for r in rules:
         f = r.pop("_file")
         if a.dry_run:
             print(f"--- {f}\n{json.dumps({'request_data': [r]}, indent=2, ensure_ascii=False)}")
             continue
         try:
-            rid = existing_id(r["name"])
+            ids = ids_by_name(actuales, r["name"])
+            rid = ids[-1] if ids else None
             if rid:
                 r["rule_id"] = rid
             res = call("/public_api/v1/correlations/insert", {"request_data": [r]})
             reply = res.get("reply", res)
             if isinstance(reply, dict) and reply.get("errors"):
                 raise RuntimeError(json.dumps(reply["errors"], ensure_ascii=False))
+            # Limpieza: si hay copias con el mismo nombre (de corridas anteriores), deja solo una
+            for dup in ids[:-1]:
+                delete_rule(dup)
+                print(f"    duplicado {dup} eliminado")
         except RuntimeError as exc:
             fallas += 1
             print(f"[ERROR] {r['name']} ({f}): {exc}")
             continue
-        verbo = "actualizada" if rid else "creada"
+        verbo = f"actualizada (id {rid})" if rid else "creada"
         print(f"[OK] {r['name']} {verbo}  ({f})  respuesta={json.dumps(reply)[:300]}")
     print(f"Resultado: {len(rules) - fallas} OK, {fallas} con error")
     return 1 if fallas else 0
