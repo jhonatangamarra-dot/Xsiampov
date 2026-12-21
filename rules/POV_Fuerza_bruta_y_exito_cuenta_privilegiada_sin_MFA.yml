@@ -1,0 +1,50 @@
+# Regla 2: varios fallos seguidos de un logon exitoso SIN MFA de una cuenta privilegiada.
+# Comparte la IP/host origen (WEB-DMZ-01) con la regla 1, asi que XSIAM la agrupa en el MISMO case.
+# El FP plantado del lab (svc_sql con password vencida) no dispara: no es privilegiada y no tiene exito.
+name: POV - Fuerza bruta y exito de cuenta privilegiada sin MFA
+alert_name: POV - $usr autenticada sin MFA tras $fallos fallos desde $src_host
+description: "[git-managed] 5+ fallos y al menos un exito sin MFA de una cuenta privilegiada desde el mismo origen. Fuente: IdP Andina."
+alert_description: La cuenta privilegiada $usr fallo $fallos veces y luego entro sin MFA desde $src_host ($src_ip) hacia $destinos.
+alert_category: CREDENTIAL_ACCESS
+alert_domain: DOMAIN_SECURITY
+severity: SEV_030_MEDIUM
+action: ALERTS
+dataset: alerts
+execution_mode: SCHEDULED
+crontab: "*/10 * * * *"
+search_window: 1 hours
+timezone: America/Bogota
+is_enabled: true
+mapping_strategy: CUSTOM
+alert_fields:
+  actor_effective_username: usr
+  agent_hostname: src_host
+  action_local_ip: src_ip
+mitre_defs:
+  TA0006 - Credential Access:
+  - T1110 - Brute Force
+  TA0004 - Privilege Escalation:
+  - T1078 - Valid Accounts
+suppression_enabled: true
+suppression_duration: 1 hours
+suppression_fields: usr|src_ip
+drilldown_query_timeframe: ALERT
+investigation_query_link: |-
+  dataset = andina_idp_raw
+  | filter json_extract_scalar(user, "$.name") = $usr and json_extract_scalar(src, "$.ip") = $src_ip
+user_defined_category: null
+user_defined_severity: null
+lookup_mapping: null
+xql_query: |-
+  dataset = andina_idp_raw
+  | alter usr = json_extract_scalar(user, "$.name"),
+          priv = json_extract_scalar(user, "$.privileged"),
+          outcome = json_extract_scalar(event, "$.outcome"),
+          mfa_used = json_extract_scalar(mfa, "$.used"),
+          src_ip = json_extract_scalar(src, "$.ip"),
+          src_host = json_extract_scalar(src, "$.host"),
+          dst_host = json_extract_scalar(dst, "$.host")
+  | alter es_fallo = if(outcome = "failure", 1, 0),
+          es_exito_sin_mfa = if(outcome = "success" and mfa_used = "false", 1, 0)
+  | comp sum(es_fallo) as fallos, sum(es_exito_sin_mfa) as exitos_sin_mfa, values(dst_host) as destinos, min(_time) as primera by usr, priv, src_ip, src_host
+  | filter priv = "true" and fallos >= 5 and exitos_sin_mfa >= 1

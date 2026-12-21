@@ -1,0 +1,22 @@
+/*
+  Parsing rules para el lab Andina (Settings > Data Management > Parsing Rules).
+  Objetivo: que _time sea la fecha DEL EVENTO y no la hora de ingesta. Es lo que permite
+  inyectar un ataque "de hace 120 dias" y encontrarlo con una busqueda historica.
+  Validar en el tenant con "Test" antes de guardar: los nombres de vendor/product
+  deben coincidir con los del HTTP collector.
+*/
+
+[INGEST:vendor="andina", product="edr", target_dataset="andina_edr_raw", no_hit=keep]
+alter _time = parse_timestamp("%Y-%m-%dT%H:%M:%E*SZ", ts);
+
+[INGEST:vendor="andina", product="idp", target_dataset="andina_idp_raw", no_hit=keep]
+alter _time = parse_timestamp("%Y-%m-%dT%H:%M:%E*SZ", time);
+
+[INGEST:vendor="andina", product="ngfw", target_dataset="andina_ngfw_raw", no_hit=keep]
+alter iso_ts = arrayindex(regextract(_raw_log, "\|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\|"), 0)
+| alter _time = parse_timestamp("%Y-%m-%dT%H:%M:%E*SZ", iso_ts)
+| fields -iso_ts;
+
+/* WAF (CEF): el campo rt trae epoch en ms. Si el colector CEF ya lo mapea a _time no hace falta. */
+[INGEST:vendor="imperva", product="securesphere", target_dataset="imperva_securesphere_raw", no_hit=keep]
+alter _time = to_timestamp(to_integer(rt), "MILLIS");

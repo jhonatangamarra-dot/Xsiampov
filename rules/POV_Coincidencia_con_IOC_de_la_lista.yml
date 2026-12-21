@@ -1,0 +1,48 @@
+# Regla 3: coincidencia de IP o hash del EDR contra una lista de IOCs (lookup dataset pov_iocs).
+# Crear el lookup subiendo el CSV de `python run_lab.py iocs` (columnas: indicator_type, value, ...).
+# Alternativa nativa: cargar los IOCs en TIM / reglas IOC o XTI (ver guion).
+name: POV - Coincidencia con IOC de la lista
+alert_name: POV - IOC $ioc ($indicator_type) visto en $host
+description: "[git-managed] Cruza IPs remotas y hashes de proceso del EDR con el lookup pov_iocs."
+alert_description: El indicador $ioc ($indicator_type, campana $campaign) aparecio $hits veces en $host, proceso $proc, usuario $usr.
+alert_category: OTHER
+alert_domain: DOMAIN_SECURITY
+severity: SEV_040_HIGH
+action: ALERTS
+dataset: alerts
+execution_mode: SCHEDULED
+crontab: "*/10 * * * *"
+search_window: 1 hours
+timezone: America/Bogota
+is_enabled: true
+mapping_strategy: CUSTOM
+alert_fields:
+  agent_hostname: host
+  action_local_ip: local_ip
+  action_remote_ip: rip
+  actor_process_image_name: proc
+  actor_process_image_sha256: sha
+  actor_effective_username: usr
+mitre_defs: {}
+suppression_enabled: true
+suppression_duration: 1 hours
+suppression_fields: host|ioc
+drilldown_query_timeframe: ALERT
+investigation_query_link: |-
+  dataset = andina_edr_raw
+  | filter _raw_json contains $ioc
+user_defined_category: null
+user_defined_severity: null
+lookup_mapping: null
+xql_query: |-
+  dataset = andina_edr_raw
+  | alter host = json_extract_scalar(sensor, "$.hostname"),
+          local_ip = json_extract_scalar(sensor, "$.ip"),
+          proc = json_extract_scalar(process, "$.name"),
+          usr = json_extract_scalar(process, "$.user"),
+          sha = json_extract_scalar(process, "$.sha256"),
+          rip = json_extract_scalar(network, "$.remote_ip")
+  | alter ioc = coalesce(rip, sha)
+  | filter ioc != null
+  | join type = inner (dataset = pov_iocs | fields value, indicator_type, campaign) as i i.value = ioc
+  | comp count() as hits, min(_time) as primera, max(_time) as ultima by host, local_ip, proc, usr, sha, rip, ioc, indicator_type, campaign

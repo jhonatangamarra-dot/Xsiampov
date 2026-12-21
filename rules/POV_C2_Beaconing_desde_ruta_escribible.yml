@@ -1,0 +1,55 @@
+# Regla 1: beaconing de un proceso que corre desde una ruta escribible por usuarios.
+# Severidad HIGH -> genera issue Y case. Los alert_fields llevan las identidades al issue
+# (host, IPs, proceso, ruta, usuario), que es lo que XSIAM usa para agrupar en el case.
+name: POV - C2 Beaconing desde proceso en ruta escribible
+alert_name: POV - Beaconing C2 de $proc en $host hacia $rip
+description: "[git-managed] Proceso ejecutado desde ProgramData/AppData/Temp/Public con 10+ conexiones al mismo destino publico en la ventana. Fuente: EDR Andina."
+alert_description: El proceso $proc ($proc_path) en $host (usuario $usr) hizo $conexiones conexiones a $rip:$rport ($dominios) entre $primera y $ultima.
+alert_category: COMMAND_AND_CONTROL
+alert_domain: DOMAIN_SECURITY
+severity: SEV_040_HIGH
+action: ALERTS
+dataset: alerts
+execution_mode: SCHEDULED
+crontab: "*/10 * * * *"
+search_window: 1 hours
+timezone: America/Bogota
+is_enabled: true
+mapping_strategy: CUSTOM
+alert_fields:
+  agent_hostname: host
+  action_local_ip: local_ip
+  action_remote_ip: rip
+  action_remote_port: rport
+  actor_process_image_name: proc
+  actor_process_image_path: proc_path
+  actor_effective_username: usr
+mitre_defs:
+  TA0011 - Command and Control:
+  - T1071 - Application Layer Protocol
+  - T1573 - Encrypted Channel
+suppression_enabled: true
+suppression_duration: 1 hours
+suppression_fields: host|proc|rip
+drilldown_query_timeframe: ALERT
+investigation_query_link: |-
+  dataset = andina_edr_raw
+  | filter json_extract_scalar(sensor, "$.hostname") = $host and json_extract_scalar(network, "$.remote_ip") = $rip
+user_defined_category: null
+user_defined_severity: null
+lookup_mapping: null
+xql_query: |-
+  dataset = andina_edr_raw
+  | filter json_extract_scalar(event, "$.category") = "network"
+  | alter host = json_extract_scalar(sensor, "$.hostname"),
+          local_ip = json_extract_scalar(sensor, "$.ip"),
+          proc = json_extract_scalar(process, "$.name"),
+          proc_path = json_extract_scalar(process, "$.path"),
+          usr = json_extract_scalar(process, "$.user"),
+          rip = json_extract_scalar(network, "$.remote_ip"),
+          rport = json_extract_scalar(network, "$.remote_port"),
+          rdomain = json_extract_scalar(network, "$.remote_domain")
+  | filter incidr(rip, "10.0.0.0/8") = false and incidr(rip, "172.16.0.0/12") = false and incidr(rip, "192.168.0.0/16") = false
+  | filter proc_path ~= "(?i)\\\\(ProgramData|AppData|Temp|Users\\\\Public)\\\\"
+  | comp count() as conexiones, min(_time) as primera, max(_time) as ultima, values(rdomain) as dominios by host, local_ip, proc, proc_path, usr, rip, rport
+  | filter conexiones >= 10

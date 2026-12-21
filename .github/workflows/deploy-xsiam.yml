@@ -1,0 +1,38 @@
+name: Deploy correlation rules to XSIAM
+
+on:
+  pull_request:
+    paths: ["rules/**", "scripts/**"]
+  push:
+    branches: [main]
+    paths: ["rules/**", "scripts/**"]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyyaml
+      - name: Validar reglas (no toca el tenant)
+        run: python scripts/sync_correlations.py --rules rules --dry-run
+
+  deploy:
+    needs: validate
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: xsiam-pov   # permite exigir aprobación manual antes de subir
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyyaml
+      - name: Subir reglas a XSIAM
+        env:
+          XSIAM_API_URL: ${{ secrets.XSIAM_API_URL }}
+          XSIAM_API_KEY: ${{ secrets.XSIAM_API_KEY }}
+          XSIAM_API_KEY_ID: ${{ secrets.XSIAM_API_KEY_ID }}
+          XSIAM_API_KEY_TYPE: ${{ vars.XSIAM_API_KEY_TYPE || 'standard' }}
+        run: python scripts/sync_correlations.py --rules rules
