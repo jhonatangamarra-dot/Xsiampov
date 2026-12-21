@@ -1,4 +1,5 @@
 # Regla 1: beaconing de un proceso que corre desde una ruta escribible por usuarios.
+# XQL no acepta bien barras invertidas al final de un string: el regex usa '.' como separador.
 # Severidad HIGH -> genera issue Y case. Los alert_fields llevan las identidades al issue
 # (host, IPs, proceso, ruta, usuario), que es lo que XSIAM usa para agrupar en el case.
 name: POV - C2 Beaconing desde proceso en ruta escribible
@@ -50,6 +51,6 @@ xql_query: |-
           rport = json_extract_scalar(network, "$.remote_port"),
           rdomain = json_extract_scalar(network, "$.remote_domain")
   | filter incidr(rip, "10.0.0.0/8") = false and incidr(rip, "172.16.0.0/12") = false and incidr(rip, "192.168.0.0/16") = false
-  | filter proc_path ~= "(?i)\\\\(ProgramData|AppData|Temp|Users\\\\Public)\\\\"
+  | filter proc_path ~= "(?i)(programdata|appdata|.temp.|users.public)"
   | comp count() as conexiones, min(_time) as primera, max(_time) as ultima, values(rdomain) as dominios by host, local_ip, proc, proc_path, usr, rip, rport
   | filter conexiones >= 10
