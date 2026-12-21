@@ -47,7 +47,7 @@ def main() -> int:
           f"segundos={dur:.1f} costo={json.dumps(reply.get('query_cost'))} "
           f"cuota_restante={reply.get('remaining_quota')}")
     for row in rows[:50]:
-        print(json.dumps({k: v for k, v in row.items() if not k.startswith('_') or k in ('_time', '_insert_time')}, ensure_ascii=False)[:1500])
+        print(json.dumps({k: v for k, v in row.items() if not k.startswith('_') or k in ('_time', '_insert_time')}, ensure_ascii=False)[:6000])
     return 0 if reply.get("status") == "SUCCESS" else 1
 
 
