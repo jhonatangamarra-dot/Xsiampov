@@ -107,18 +107,23 @@ def call(path: str, body: dict) -> dict:
 
 
 def list_rules() -> list[dict]:
-    """Todas las reglas custom del tenant. Busca la lista dentro de la respuesta sin
-    depender del nombre exacto de la llave."""
-    res = call("/public_api/v1/correlations/get",
-               {"request_data": {"filters": [], "search_from": 0, "search_to": 500}})
-    reply = res.get("reply", res)
-    if isinstance(reply, list):
-        return reply
-    for v in (reply or {}).values():
-        if isinstance(v, list) and (not v or isinstance(v[0], dict)):
-            return v
-    print(f"[aviso] respuesta de correlations/get sin lista: {json.dumps(reply)[:300]}")
-    return []
+    """Todas las reglas custom del tenant, en páginas de 100 (el máximo de la API).
+    Busca la lista dentro de la respuesta sin depender del nombre exacto de la llave."""
+    todas: list[dict] = []
+    for desde in range(0, 2000, 100):
+        res = call("/public_api/v1/correlations/get", {"request_data": {
+            "filters": [], "search_from": desde, "search_to": desde + 100}})
+        reply = res.get("reply", res)
+        pagina = reply if isinstance(reply, list) else next(
+            (v for v in (reply or {}).values()
+             if isinstance(v, list) and (not v or isinstance(v[0], dict))), None)
+        if pagina is None:
+            print(f"[aviso] respuesta de correlations/get sin lista: {json.dumps(reply)[:300]}")
+            break
+        todas.extend(pagina)
+        if len(pagina) < 100:
+            break
+    return todas
 
 
 def ids_by_name(rules: list[dict], name: str) -> list[int]:
