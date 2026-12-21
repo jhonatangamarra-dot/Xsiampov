@@ -1,0 +1,65 @@
+name: Enviar datos del lab a XSIAM
+
+# Corre el simulador del lab (shiki-ancarex/xsiam-lab) desde GitHub, con las API keys
+# de los HTTP collectors guardadas como secrets. Ninguna key queda en el repo.
+# Secrets: XSIAM_API_URL (la misma del deploy) y XSIAM_KEY_EDR / XSIAM_KEY_FW /
+# XSIAM_KEY_AUTH / XSIAM_KEY_WAF. Las fuentes sin key se saltan.
+
+on:
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: "Qué enviar"
+        type: choice
+        options: [check, baseline, ataque-hoy, ataque-historico]
+        default: check
+      horas:
+        description: "baseline: horas de tráfico"
+        default: "48"
+      dias_atras:
+        description: "ataque-historico: hace cuántos días"
+        default: "120"
+      minutos_atras:
+        description: "ataque-hoy: hace cuántos minutos empieza"
+        default: "90"
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: shiki-ancarex/xsiam-lab
+          path: lab
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - name: Preparar simulador
+        run: cp simulator_addons/pov_inject.py lab/simulator/
+      - name: Ejecutar
+        working-directory: lab/simulator
+        env:
+          XSIAM_API_URL: ${{ secrets.XSIAM_API_URL }}
+          XSIAM_KEY_EDR: ${{ secrets.XSIAM_KEY_EDR }}
+          XSIAM_KEY_FW: ${{ secrets.XSIAM_KEY_FW }}
+          XSIAM_KEY_AUTH: ${{ secrets.XSIAM_KEY_AUTH }}
+          XSIAM_KEY_WAF: ${{ secrets.XSIAM_KEY_WAF }}
+          ACCION: ${{ inputs.accion }}
+          HORAS: ${{ inputs.horas }}
+          DIAS: ${{ inputs.dias_atras }}
+          MINUTOS: ${{ inputs.minutos_atras }}
+        run: |
+          export XSIAM_URL="${XSIAM_API_URL%/}/logs/v1/event"
+          FUENTES=""
+          for s in edr fw auth waf; do
+            v="XSIAM_KEY_${s^^}"; [ -n "${!v}" ] && FUENTES="$FUENTES $s"
+          done
+          echo "Fuentes con key:$FUENTES"
+          [ -z "$FUENTES" ] && { echo "No hay ninguna XSIAM_KEY_* cargada"; exit 1; }
+          case "$ACCION" in
+            check)            python run_lab.py --sources $FUENTES check ;;
+            baseline)         python run_lab.py --sources $FUENTES baseline --hours "$HORAS" --eps-scale 0.4 ;;
+            ataque-hoy)       python pov_inject.py --minutes-ago "$MINUTOS" ;;
+            ataque-historico) python pov_inject.py --days-ago "$DIAS" --run-id pov-hist ;;
+          esac
